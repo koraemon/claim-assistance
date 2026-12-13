@@ -6,6 +6,8 @@ import { formatBaht, roundMoney } from '../utils/calculator';
 interface SummaryCardProps {
   summary: ClaimSummary;
   roomCapPerNight: number;
+  receiptNo: string;
+  onChangeReceiptNo: (value: string) => void;
   onChangeRoomCap: (value: number) => void;
   onPrintPdf: () => void;
 }
@@ -13,21 +15,21 @@ interface SummaryCardProps {
 export function SummaryCard({
   summary,
   roomCapPerNight,
+  receiptNo,
+  onChangeReceiptNo,
   onChangeRoomCap,
   onPrintPdf,
 }: SummaryCardProps) {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-  const handleCopy = async (key: string, amount: number) => {
-    const plainValue = roundMoney(amount).toFixed(2);
+  const handleCopyText = async (key: string, textValue: string) => {
     try {
-      await navigator.clipboard.writeText(plainValue);
+      await navigator.clipboard.writeText(textValue);
       setCopiedKey(key);
       window.setTimeout(() => setCopiedKey((curr) => (curr === key ? null : curr)), 1600);
     } catch {
-      // Fallback for restricted clipboard environments
       const textarea = document.createElement('textarea');
-      textarea.value = plainValue;
+      textarea.value = textValue;
       document.body.appendChild(textarea);
       textarea.select();
       document.execCommand('copy');
@@ -37,11 +39,52 @@ export function SummaryCard({
     }
   };
 
+  const handleCopy = (key: string, amount: number) =>
+    handleCopyText(key, roundMoney(amount).toFixed(2));
+
   return (
     <>
       <aside className="no-print space-y-4 lg:sticky lg:top-20">
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <h2 className="text-sm font-semibold text-slate-900">สรุปยอดเบิก (แยกตามระบบหน่วยงาน)</h2>
+
+          {/* Receipt Number Row (Optional, 1-Click Copy) */}
+          <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
+            <label
+              htmlFor="summary-receipt-no"
+              className="block text-[11px] font-medium text-slate-500"
+            >
+              เลขที่ใบเสร็จ / เอกสาร (ไม่บังคับ)
+            </label>
+            <div className="mt-1 flex items-center gap-1.5">
+              <input
+                id="summary-receipt-no"
+                type="text"
+                value={receiptNo}
+                onChange={(e) => onChangeReceiptNo(e.target.value)}
+                placeholder="เช่น 1008461335 หรือ RC-69/001"
+                className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 placeholder:font-sans placeholder:text-slate-400 focus:border-teal-500 focus:outline-none"
+              />
+              <button
+                type="button"
+                disabled={!receiptNo.trim()}
+                onClick={() => handleCopyText('receiptNo', receiptNo.trim())}
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {copiedKey === 'receiptNo' ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-emerald-600" />
+                    คัดลอกแล้ว
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" />
+                    Copy
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
 
           {/* Section 1: Room & Board */}
           <div className="mt-4 rounded-xl border border-indigo-100 bg-indigo-50/50 p-3.5">

@@ -26,6 +26,7 @@ import type { ScannedCandidateItem } from './utils/receiptParser';
 
 const STORAGE_ITEMS_KEY = 'cgd_claim_draft_items_v1';
 const STORAGE_ROOM_CAP_KEY = 'cgd_claim_room_cap_v1';
+const STORAGE_RECEIPT_NO_KEY = 'cgd_claim_receipt_no_v1';
 const STORAGE_PDPA_ACK_KEY = 'cgd_pdpa_ack_v1';
 
 const dataset = rawCgdData as CgdDataset;
@@ -55,6 +56,13 @@ function loadRoomCap(): number {
 export function App() {
   const [items, setItems] = useState<ClaimLineItem[]>(loadDraftItems);
   const [roomCapPerNight, setRoomCapPerNight] = useState<number>(loadRoomCap);
+  const [receiptNo, setReceiptNo] = useState<string>(() => {
+    try {
+      return localStorage.getItem(STORAGE_RECEIPT_NO_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
   const [sortMode, setSortMode] = useState<SortMode>('code');
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [pdpaModalState, setPdpaModalState] = useState<{ open: boolean; isFirstVisit: boolean }>(
@@ -84,6 +92,18 @@ export function App() {
       // Ignore storage quota errors
     }
   }, [roomCapPerNight]);
+
+  useEffect(() => {
+    try {
+      if (receiptNo.trim()) {
+        localStorage.setItem(STORAGE_RECEIPT_NO_KEY, receiptNo);
+      } else {
+        localStorage.removeItem(STORAGE_RECEIPT_NO_KEY);
+      }
+    } catch {
+      // Ignore
+    }
+  }, [receiptNo]);
 
   const { calculatedItems, summary } = useMemo(() => {
     const res = calculateSummary(items, roomCapPerNight);
@@ -158,11 +178,13 @@ export function App() {
   };
 
   const handleClearAll = () => {
-    if (items.length === 0) return;
+    if (items.length === 0 && !receiptNo.trim()) return;
     if (window.confirm('ต้องการล้างรายการคำนวณทั้งหมดในเครื่องนี้ใช่หรือไม่?')) {
       setItems([]);
+      setReceiptNo('');
       try {
         localStorage.removeItem(STORAGE_ITEMS_KEY);
+        localStorage.removeItem(STORAGE_RECEIPT_NO_KEY);
       } catch {
         // Ignore
       }
@@ -171,7 +193,8 @@ export function App() {
 
   const handleImportScanned = (
     scannedItems: ScannedCandidateItem[],
-    mode: 'append' | 'replace'
+    mode: 'append' | 'replace',
+    scannedReceiptNo: string | null
   ) => {
     const mapped: ClaimLineItem[] = scannedItems.map((s, idx) => ({
       id: `imp-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
@@ -190,6 +213,9 @@ export function App() {
     }));
 
     setItems((prev) => (mode === 'replace' ? mapped : [...mapped, ...prev]));
+    if (scannedReceiptNo) {
+      setReceiptNo(scannedReceiptNo);
+    }
   };
 
   const handlePrintPdf = () => {
@@ -243,6 +269,8 @@ export function App() {
             <SummaryCard
               summary={summary}
               roomCapPerNight={roomCapPerNight}
+              receiptNo={receiptNo}
+              onChangeReceiptNo={setReceiptNo}
               onChangeRoomCap={setRoomCapPerNight}
               onPrintPdf={handlePrintPdf}
             />
@@ -259,6 +287,7 @@ export function App() {
         items={calculatedItems}
         summary={summary}
         roomCapPerNight={roomCapPerNight}
+        receiptNo={receiptNo}
         meta={dataset.meta}
       />
 

@@ -150,6 +150,46 @@ export function parseReceiptText(
   return results;
 }
 
+/**
+ * Extract receipt / document number from raw OCR or PDF text across common Thai hospital formats.
+ * Deliberately avoids national ID / HN fields to stay PDPA-safe.
+ */
+export function extractReceiptNumber(rawText: string): string | null {
+  if (!rawText.trim()) return null;
+
+  const lines = rawText
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+
+  // Ordered from most specific to more general hospital receipt labels
+  const labelPatterns: RegExp[] = [
+    /(?:เลขที่ใบเสร็จรับเงิน|เลขที่ใบเสร็จ|ใบเสร็จรับเงินเลขที่|ใบเสร็จเลขที่|เลขที่เอกสาร|เลขที่ใบแจ้งหนี้|เลขที่บิล|เลขที่อ้างอิง)\s*[:.#]?\s*([A-Za-z0-9][A-Za-z0-9/_-]{3,29})/i,
+    /(?:Receipt\s*No\.?|Invoice\s*No\.?|Doc(?:ument)?\s*No\.?|Bill\s*No\.?|Case\s*No\.?|Ref\.?\s*No\.?)\s*[:.#]?\s*([A-Za-z0-9][A-Za-z0-9/_-]{3,29})/i,
+    /(?<!บัตรประชาชน\s?)(?<!ประจำตัว\s?)(?:เลขที่)\s*[:.#]?\s*([A-Za-z0-9][A-Za-z0-9/_-]{3,29})/,
+  ];
+
+  for (const pattern of labelPatterns) {
+    for (const line of lines) {
+      // Skip lines mentioning national ID or HN to avoid capturing PII
+      if (/บัตรประชาชน|เลขประจำตัวประชาชน|Citizen\s*ID/i.test(line)) {
+        continue;
+      }
+      const match = line.match(pattern);
+      if (match?.[1]) {
+        const candidate = match[1].replace(/[.,;:]+$/, '').trim();
+        // Must contain at least 3 digits to be a valid receipt/document number
+        const digitCount = (candidate.match(/\d/g) || []).length;
+        if (digitCount >= 3) {
+          return candidate;
+        }
+      }
+    }
+  }
+
+  return null;
+}
+
 interface GeminiRawRow {
   code?: string | number | null;
   name?: string | null;
@@ -159,30 +199,55 @@ interface GeminiRawRow {
 
 /**
  * Parse JSON response returned by Gemini Vision (BYOK mode) and hydrate against official CGD catalog.
+ * Supports both `{ receiptNo, items: [...] }` and legacy plain `[...]` array format.
  */
-export function parseGeminiResponse(
+export function parseGeminiReceiptResult(
   rawResponseText: string,
   catalog: CgdRateItem[]
-): ScannedCandidateItem[] {
+): { receiptNo: string | null; items: ScannedCandidateItem[] } {
   const cleaned = rawResponseText
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/\s*```$/i, '')
     .trim();
 
-  // Extract JSON array substring if wrapped in extra prose
-  const startIdx = cleaned.indexOf('[');
-  const endIdx = cleaned.lastIndexOf(']');
-  if (startIdx === -1 || endIdx === -1 || endIdx <= startIdx) {
-    return [];
+  let receiptNo: string | null = null;
+  let rows: GeminiRawRow[] = [];
+
+  // Try parsing as JSON object { receiptNo, items } first
+  const objStart = cleaned.indexOf('{');
+  const objEnd = cleaned.lastIndexOf('}');
+  const arrStart = cleaned.indexOf('[');
+  const arrEnd = cleaned.lastIndexOf(']');
+
+  if (objStart !== -1 && objEnd > objStart && (arrStart === -1 || objStart < arrStart)) {
+    try {
+      const parsed = JSON.parse(cleaned.slice(objStart, objEnd + 1)) as {
+        receiptNo?: string | number | null;
+        items?: unknown;
+      };
+      if (parsed && typeof parsed === 'object') {
+        if (parsed.receiptNo !== null && parsed.receiptNo !== undefined) {
+          const r = String(parsed.receiptNo).trim();
+          receiptNo = r.length > 0 ? r : null;
+        }
+        if (Array.isArray(parsed.items)) {
+          rows = parsed.items as GeminiRawRow[];
+        }
+      }
+    } catch {
+      // Fallback to array extraction below
+    }
   }
 
-  let rows: GeminiRawRow[];
-  try {
-    const parsed = JSON.parse(cleaned.slice(startIdx, endIdx + 1));
-    if (!Array.isArray(parsed)) return [];
-    rows = parsed;
-  } catch {
-    return [];
+  if (rows.length === 0 && arrStart !== -1 && arrEnd > arrStart) {
+    try {
+      const parsed = JSON.parse(cleaned.slice(arrStart, arrEnd + 1));
+      if (Array.isArray(parsed)) {
+        rows = parsed as GeminiRawRow[];
+      }
+    } catch {
+      return { receiptNo, items: [] };
+    }
   }
 
   const catalogByCode = new Map<string, CgdRateItem>();
@@ -240,7 +305,14 @@ export function parseGeminiResponse(
     }
   });
 
-  return results;
+  return { receiptNo, items: results };
+}
+
+export function parseGeminiResponse(
+  rawResponseText: string,
+  catalog: CgdRateItem[]
+): ScannedCandidateItem[] {
+  return parseGeminiReceiptResult(rawResponseText, catalog).items;
 }
 
 /** Re-hydrate a single candidate row when user manually fixes its CGD code in preview */

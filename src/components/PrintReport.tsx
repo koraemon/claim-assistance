@@ -5,6 +5,7 @@ interface PrintReportProps {
   items: CalculatedLineItem[];
   summary: ClaimSummary;
   roomCapPerNight: number;
+  receiptNo: string;
   meta: CgdDataset['meta'];
 }
 
@@ -12,6 +13,7 @@ export function PrintReport({
   items,
   summary,
   roomCapPerNight,
+  receiptNo,
   meta,
 }: PrintReportProps) {
   const printedDate = new Date().toLocaleDateString('th-TH', {
@@ -33,6 +35,11 @@ export function PrintReport({
           </span>
           <span>วันที่จัดทำเอกสาร: {printedDate}</span>
         </div>
+        {receiptNo.trim() && (
+          <p className="mt-1 text-xs font-semibold text-slate-800">
+            เลขที่ใบเสร็จ / เอกสารอ้างอิง: <span className="font-mono">{receiptNo.trim()}</span>
+          </p>
+        )}
       </div>
 
       {/* 2-Part Summary Box */}

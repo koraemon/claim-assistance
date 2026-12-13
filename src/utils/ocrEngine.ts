@@ -167,14 +167,20 @@ export async function runGeminiByokOcr(
   const base64Data = match[2];
 
   const prompt = `คุณคือผู้ช่วยอ่านใบเสร็จค่ารักษาพยาบาลของโรงพยาบาลในประเทศไทย
-กรุณาดึงเฉพาะรายการค่ารักษาพยาบาลในตารางออกมาเป็น JSON Array เท่านั้น (ห้ามใส่ข้อความอธิบายอื่น)
-แต่ละออบเจ็กต์มีฟิลด์ดังนี้:
-- "code": รหัสกรมบัญชีกลาง 4-5 หลัก (string เช่น "32004" ถ้าไม่มีให้ใส่ "")
-- "name": ชื่อรายการ (string)
-- "quantity": จำนวน (number ค่าเริ่มต้น 1)
-- "hospitalAmount": ยอดเงินรวมของบรรทัดนั้นที่โรงพยาบาลเรียกเก็บ (number หรือ null ถ้าไม่เห็น)
+กรุณาดึงข้อมูลออกมาเป็น JSON Object เท่านั้น (ห้ามใส่ข้อความอธิบายอื่น) ในรูปแบบนี้:
+{
+  "receiptNo": "เลขที่ใบเสร็จ / เลขที่เอกสาร / Case No. (string หรือ null ถ้าไม่เห็น ห้ามดึงชื่อผู้ป่วยหรือ HN)",
+  "items": [
+    {
+      "code": "รหัสกรมบัญชีกลาง 4-5 หลัก (string เช่น \"32004\" ถ้าไม่มีให้ใส่ \"\")",
+      "name": "ชื่อรายการ (string)",
+      "quantity": 1,
+      "hospitalAmount": 250.00
+    }
+  ]
+}
 
-ข้อสำคัญ: ข้ามบรรทัดหัวตาราง ชื่อผู้ป่วย ยอดรวมสุทธิ (Total) และส่วนลด`;
+ข้อสำคัญ: ข้ามบรรทัดหัวตาราง ชื่อผู้ป่วย HN ยอดรวมสุทธิ (Total) และส่วนลด`;
 
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
     trimmedKey

@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import cgdData from '../data/cgd-rates.json';
 import type { CgdDataset } from '../types/cgd';
 import {
+  extractReceiptNumber,
   hydrateCandidateByCode,
+  parseGeminiReceiptResult,
   parseGeminiResponse,
   parseReceiptText,
 } from './receiptParser';
@@ -123,5 +125,30 @@ describe('hydrateCandidateByCode', () => {
     expect(fixed.isUnknown).toBe(false);
     expect(fixed.cgdRate).toBe(200);
     expect(fixed.name).toContain('Lipid profile');
+  });
+});
+
+describe('extractReceiptNumber', () => {
+  it('extracts receipt/document numbers across diverse Thai and English hospital labels', () => {
+    expect(extractReceiptNumber('ใบเสร็จรับเงิน เลขที่ใบเสร็จ: 690012345')).toBe('690012345');
+    expect(extractReceiptNumber('ใบเสร็จเลขที่ RC-69/00421 วันที่ 13/12/2569')).toBe('RC-69/00421');
+    expect(extractReceiptNumber('เลขที่เอกสาร : DOC-2026-8891')).toBe('DOC-2026-8891');
+    expect(extractReceiptNumber('HN. 1443124   Case No. 1008461335')).toBe('1008461335');
+    expect(extractReceiptNumber('Receipt No.: INV-998877')).toBe('INV-998877');
+  });
+
+  it('ignores national ID lines to preserve PDPA safety', () => {
+    expect(extractReceiptNumber('เลขที่บัตรประชาชน: 1100800123456')).toBeNull();
+  });
+
+  it('extracts receiptNo and items from Gemini structured JSON response', () => {
+    const res = parseGeminiReceiptResult(
+      '```json\n{"receiptNo":"1008461335","items":[{"code":"32004","name":"Lipid","quantity":1,"hospitalAmount":920}]}\n```',
+      dataset.items
+    );
+    expect(res.receiptNo).toBe('1008461335');
+    expect(res.items).toHaveLength(1);
+    expect(res.items[0].code).toBe('32004');
+    expect(res.items[0].hospitalAmount).toBe(920);
   });
 });

@@ -18,8 +18,9 @@ import type { CgdRateItem } from '../types/cgd';
 import { formatBaht } from '../utils/calculator';
 import { extractFromPdf, runGeminiByokOcr, runLocalOcr } from '../utils/ocrEngine';
 import {
+  extractReceiptNumber,
   hydrateCandidateByCode,
-  parseGeminiResponse,
+  parseGeminiReceiptResult,
   parseReceiptText,
   type ScannedCandidateItem,
 } from '../utils/receiptParser';
@@ -36,7 +37,11 @@ interface ReceiptScannerModalProps {
   catalog: CgdRateItem[];
   hasExistingItems: boolean;
   onClose: () => void;
-  onImport: (items: ScannedCandidateItem[], mode: 'append' | 'replace') => void;
+  onImport: (
+    items: ScannedCandidateItem[],
+    mode: 'append' | 'replace',
+    receiptNo: string | null
+  ) => void;
 }
 
 export function ReceiptScannerModal({
@@ -71,6 +76,7 @@ export function ReceiptScannerModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [candidates, setCandidates] = useState<ScannedCandidateItem[]>([]);
+  const [detectedReceiptNo, setDetectedReceiptNo] = useState('');
   const [rawExtractedText, setRawExtractedText] = useState('');
   const [showRawText, setShowRawText] = useState(false);
   const [wasPdfDirectText, setWasPdfDirectText] = useState(false);
@@ -90,6 +96,7 @@ export function ReceiptScannerModal({
       setProgressStatus('');
       setErrorMsg(null);
       setCandidates([]);
+      setDetectedReceiptNo('');
       setRawExtractedText('');
       setShowRawText(false);
       setWasPdfDirectText(false);
@@ -136,6 +143,7 @@ export function ReceiptScannerModal({
           setRawExtractedText(res.text);
           const parsed = parseReceiptText(res.text, catalog);
           setCandidates(parsed);
+          setDetectedReceiptNo(extractReceiptNumber(res.text) ?? '');
           setWasPdfDirectText(true);
           setStep('review');
         } else if (res.fallbackImageDataUrl) {
@@ -147,6 +155,7 @@ export function ReceiptScannerModal({
           // Has text but user chose BYOK or wants image -> still show parsed text
           setRawExtractedText(res.text);
           setCandidates(parseReceiptText(res.text, catalog));
+          setDetectedReceiptNo(extractReceiptNumber(res.text) ?? '');
           setWasPdfDirectText(true);
           setStep('review');
         }
@@ -212,6 +221,7 @@ export function ReceiptScannerModal({
         });
         setRawExtractedText(text);
         setCandidates(parseReceiptText(text, catalog));
+        setDetectedReceiptNo(extractReceiptNumber(text) ?? '');
       } else {
         setProgressStatus('กำลังส่งรูป (ที่ครอบแล้ว) ไปอ่านด้วย Gemini Vision...');
         setProgressPct(45);
@@ -219,7 +229,9 @@ export function ReceiptScannerModal({
         const rawJson = await runGeminiByokOcr(dataUrl, apiKey);
         setProgressPct(90);
         setRawExtractedText(rawJson);
-        setCandidates(parseGeminiResponse(rawJson, catalog));
+        const parsed = parseGeminiReceiptResult(rawJson, catalog);
+        setCandidates(parsed.items);
+        setDetectedReceiptNo(parsed.receiptNo ?? '');
       }
 
       // Immediately release image from RAM once scan completes
@@ -250,7 +262,8 @@ export function ReceiptScannerModal({
   const handleConfirmImport = () => {
     const chosen = candidates.filter((c) => c.selected);
     if (chosen.length === 0) return;
-    onImport(chosen, importMode);
+    const trimmedReceiptNo = detectedReceiptNo.trim() || null;
+    onImport(chosen, importMode, trimmedReceiptNo);
     onClose();
   };
 
@@ -512,6 +525,24 @@ export function ReceiptScannerModal({
                   {rawExtractedText}
                 </pre>
               )}
+
+              {/* Detected / Editable Receipt Number */}
+              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2">
+                <label
+                  htmlFor="detected-receipt-no"
+                  className="text-xs font-medium text-slate-600"
+                >
+                  เลขที่ใบเสร็จ / เอกสาร:
+                </label>
+                <input
+                  id="detected-receipt-no"
+                  type="text"
+                  value={detectedReceiptNo}
+                  onChange={(e) => setDetectedReceiptNo(e.target.value)}
+                  placeholder="ไม่พบ (พิมพ์เพิ่มเองได้)"
+                  className="min-w-[180px] flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-mono text-xs text-slate-900 placeholder:font-sans placeholder:text-slate-400 focus:border-teal-500 focus:outline-none"
+                />
+              </div>
 
               {candidates.length === 0 ? (
                 <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-center">
