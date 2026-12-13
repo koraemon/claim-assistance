@@ -205,7 +205,12 @@ export function ClaimTable({
 
                 {/* Reimbursable */}
                 <td className="tabular-nums px-2 py-3 text-right font-semibold text-teal-700">
-                  {formatBaht(item.reimbursable)}
+                  <div>{formatBaht(item.reimbursable)}</div>
+                  {item.hospitalAmount === null && (
+                    <span className="block text-[10px] font-normal text-amber-600">
+                      อิงเพดาน (ยังไม่กรอก รพ. คิด)
+                    </span>
+                  )}
                 </td>
 
                 {/* Excess */}

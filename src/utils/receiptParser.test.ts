@@ -49,6 +49,14 @@ describe('parseReceiptText (Local OCR / PDF)', () => {
     expect(items[3].hospitalAmount).toBe(3600);
   });
 
+  it('handles lines where hospital amount appears BEFORE the CGD code', () => {
+    const items = parseReceiptText('Creatinine 1 30.00 (32202)', dataset.items);
+    expect(items).toHaveLength(1);
+    expect(items[0].code).toBe('32202');
+    expect(items[0].quantity).toBe(1);
+    expect(items[0].hospitalAmount).toBe(30);
+  });
+
   it('handles lines where hospital amount is missing', () => {
     const items = parseReceiptText('32004 Lipid profile', dataset.items);
     expect(items).toHaveLength(1);

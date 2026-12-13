@@ -117,7 +117,17 @@ export function parseReceiptText(
     if (!matchedItem) return;
 
     const afterCode = line.slice(matchEndIndex);
-    const { quantity, hospitalAmount } = extractQtyAndAmount(afterCode);
+    let { quantity, hospitalAmount } = extractQtyAndAmount(afterCode);
+
+    // Fallback: if no price appeared after the CGD code, check the text before the code
+    if (hospitalAmount === null) {
+      const beforeCode = line.slice(0, matchEndIndex - matchedItem.code.length);
+      const fallback = extractQtyAndAmount(beforeCode);
+      if (fallback.hospitalAmount !== null) {
+        quantity = fallback.quantity;
+        hospitalAmount = fallback.hospitalAmount;
+      }
+    }
 
     results.push({
       id: makeId(idx),
