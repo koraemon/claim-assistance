@@ -49,12 +49,23 @@ describe('parseReceiptText (Local OCR / PDF)', () => {
     expect(items[3].hospitalAmount).toBe(3600);
   });
 
-  it('handles lines where hospital amount appears BEFORE the CGD code', () => {
-    const items = parseReceiptText('Creatinine 1 30.00 (32202)', dataset.items);
-    expect(items).toHaveLength(1);
-    expect(items[0].code).toBe('32202');
-    expect(items[0].quantity).toBe(1);
-    expect(items[0].hospitalAmount).toBe(30);
+  it('handles Thai hospital table format where Qty and Amount appear BEFORE CGD code', () => {
+    const tableOcr = `
+      Creatinine 1 230.00 32202 Creatinine
+      Uric Acid 1 230.00 32205 Uric acid (Urate)(Quantitative)
+      Lipid profile (Chol, Tri, HDL, LDL-cal) 1 920.00 32004 Lipid profile
+      SGPT (ALT) 1 210.00 32311 SGPT (ALT Alanine aminotransferase)
+      ค่าบริการผู้ป่วยนอก 1 250.00 55021 ค่าบริการผู้ป่วยนอก นอกเวลาราชการ
+    `;
+    const items = parseReceiptText(tableOcr, dataset.items);
+    expect(items).toHaveLength(5);
+    expect(items.map((i) => [i.code, i.quantity, i.hospitalAmount])).toEqual([
+      ['32202', 1, 230],
+      ['32205', 1, 230],
+      ['32004', 1, 920],
+      ['32311', 1, 210],
+      ['55021', 1, 250],
+    ]);
   });
 
   it('handles lines where hospital amount is missing', () => {

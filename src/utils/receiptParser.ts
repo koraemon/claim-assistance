@@ -55,9 +55,9 @@ function extractQtyAndAmount(afterCodeText: string): {
     lastDecimalIdx !== -1 ? parsed.length - 1 - lastDecimalIdx : parsed.length - 1;
   const hospitalAmount = parsed[amountIdx].value;
 
-  // Look for a small positive integer quantity before the amount (1..99)
+  // Look backwards from just before the amount for the closest integer quantity (1..99)
   let quantity = 1;
-  for (let i = 0; i < amountIdx; i++) {
+  for (let i = amountIdx - 1; i >= 0; i--) {
     const candidate = parsed[i];
     if (
       !candidate.hasDecimal &&
